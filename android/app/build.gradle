@@ -1,0 +1,52 @@
+plugins { id 'com.android.application' }
+
+// Die Web-App (index.html, Icons) aus dem Repository-Hauptordner in die App kopieren
+def webOut = layout.buildDirectory.dir("generated/webassets")
+tasks.register('copyWebApp', Copy) {
+    from(rootProject.file('..')) {
+        include 'index.html', 'icons/**'
+    }
+    into webOut.map { it.dir('www') }
+}
+preBuild.dependsOn 'copyWebApp'
+
+def vCode = (project.findProperty('versionCode') ?: '1') as int
+
+android {
+    namespace 'de.workouttimer'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'de.workouttimer'
+        minSdk 24
+        targetSdk 34
+        versionCode vCode
+        versionName "1.${vCode}"
+    }
+
+    // Signierschlüssel kommt aus Umgebungsvariablen (GitHub-Secret), nie aus dem Repository
+    def ksFile = System.getenv('KEYSTORE_FILE')
+    signingConfigs {
+        app {
+            if (ksFile) {
+                storeFile file(ksFile)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS') ?: 'workouttimer'
+                keyPassword System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksFile ? signingConfigs.app : signingConfigs.debug
+        }
+    }
+    sourceSets {
+        main { assets.srcDirs += webOut }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

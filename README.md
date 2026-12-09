@@ -23,3 +23,14 @@ Offline-fähige Einzeldatei-App (`index.html`) für eigene Workouts – optimier
 
 Daten liegen nur auf dem jeweiligen Gerät – zur Sicherung „Einstellungen → Exportieren“.
 Hinweis: Bei Änderungen an den Dateien in `sw.js` die `VERSION` erhöhen.
+
+## Android-App (APK)
+Bei jeder Änderung baut GitHub Actions automatisch eine installierbare Android-App (Ordner `android/`, Workflow `.github/workflows/android.yml`).
+
+Installieren:
+1. Am Handy öffnen: `https://github.com/FinkAl94/1234/releases/latest/download/workout-timer.apk`
+2. Datei öffnen → „Installation aus dieser Quelle zulassen“ bestätigen → Installieren.
+
+Die App läuft komplett offline. Vibration und Sprachansage laufen über Android, der Bildschirm bleibt beim Training an, die Zurück-Taste führt durch die App, Sicherungen werden über den Android-Dateidialog gespeichert.
+
+Signierschlüssel: Damit sich Updates über die alte Version installieren lassen, braucht jede APK denselben Schlüssel. Er liegt nicht im Repository, sondern als GitHub-Secret (*Settings → Secrets and variables → Actions*): `ANDROID_KEYSTORE_BASE64` (Schlüsseldatei, Base64-kodiert) und `ANDROID_KEYSTORE_PASSWORD`. Ohne diese Secrets wird jede APK mit einem neuen Schlüssel signiert – dann vor einem Update Workouts exportieren, alte App deinstallieren, neue installieren, Workouts importieren.

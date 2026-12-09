@@ -323,7 +323,7 @@ function unlockAudio(){
     if (actx.state === 'suspended') actx.resume();
     const b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource(); s.buffer = b; s.connect(actx.destination); s.start(0);
   } catch(e){}
-  if (db.prefs.voice && 'speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch(e){} }
+  if (!NATIVE && db.prefs.voice && 'speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch(e){} }
 }
 function beep(freq, dur, vol){
   if (!db.prefs.sound || !actx) return;
@@ -341,12 +341,15 @@ const sfx = {
   tap:  () => beep(1050, .09, .3),
   end:  () => { beep(1320,.25); setTimeout(() => beep(1320,.25), 300); setTimeout(() => beep(1760,.7), 600); }
 };
-function vib(p){ if (db.prefs.vibrate && navigator.vibrate) try { navigator.vibrate(p); } catch(e){} }
-function say(t){ if (!db.prefs.voice || !('speechSynthesis' in window)) return;
+const NATIVE = window.AndroidApp || null;   // gesetzt, wenn die Seite in der Android-App läuft
+function vib(p){ if (!db.prefs.vibrate) return;
+  try { if (NATIVE) NATIVE.vibrate(String(p)); else if (navigator.vibrate) navigator.vibrate(p); } catch(e){} }
+function hush(){ try { if (NATIVE) NATIVE.stopSpeak(); else speechSynthesis.cancel(); } catch(e){} }
+function say(t){ if (!db.prefs.voice) return; if (NATIVE) { try { NATIVE.speak(t); } catch(e){} return; } if (!('speechSynthesis' in window)) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; u.rate = 1.05; speechSynthesis.speak(u); } catch(e){} }
 let wakeLock = null;
-async function lockScreen(){ try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch(e){} }
-function unlockScreen(){ try { wakeLock && wakeLock.release(); } catch(e){} wakeLock = null; }
+async function lockScreen(){ if (NATIVE) { try { NATIVE.keepAwake(true); } catch(e){} return; } try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch(e){} }
+function unlockScreen(){ if (NATIVE) { try { NATIVE.keepAwake(false); } catch(e){} return; } try { wakeLock && wakeLock.release(); } catch(e){} wakeLock = null; }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && run) { lockScreen(); tick(); } });
 window.addEventListener('beforeunload', e => { if (run) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -662,7 +665,7 @@ function undoRound(){
 }
 function togglePause(){
   if (!run) return;
-  if (run.running) { run.acc = elapsed(); run.running = false; try { speechSynthesis.cancel(); } catch(e){} }
+  if (run.running) { run.acc = elapsed(); run.running = false; hush(); }
   else { unlockAudio(); run.startedAt = now(); run.running = true; }
   el.run.classList.toggle('paused', !run.running);
   el.pp.innerHTML = run.mode === 'interval' ? (run.running ? I.pause : I.play) : (run.running ? I.pause + ' Pause' : I.play + ' Weiter');
@@ -844,6 +847,8 @@ const A = {
   delHist: b => { if (!confirm('Eintrag löschen?')) return; db.history = db.history.filter(h => h.id !== b.dataset.id); save(); go('history'); },
   clearHist: () => { if (!confirm('Gesamten Verlauf löschen?')) return; db.history = []; save(); render(); toast('Verlauf gelöscht'); },
   export: () => {
+    const fname = 'workout-timer-sicherung-' + new Date().toISOString().slice(0, 10) + '.json';
+    if (NATIVE) { NATIVE.saveFile(fname, JSON.stringify(db, null, 2)); return; }
     const blob = new Blob([JSON.stringify(db, null, 2)], { type:'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'workout-timer-sicherung-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -903,10 +908,19 @@ function applyTheme(){
 if (mqLight) { try { mqLight.addEventListener('change', applyTheme); } catch(e){ mqLight.addListener && mqLight.addListener(applyTheme); } }
 applyTheme();
 
+/* Zurück-Taste der Android-App: true = in der App behandelt */
+window.appBack = () => {
+  if (view.name === 'run') { A.stop(); return true; }
+  if (view.name === 'edit') { A.editBack(); return true; }
+  if (view.name === 'result' && view.fromHistory) { go('history'); return true; }
+  if (view.name !== 'home') { go('home'); return true; }
+  return false;
+};
+
 render();
 
 /* ================= Offline (PWA) ================= */
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+if (!NATIVE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
