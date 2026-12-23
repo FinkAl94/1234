@@ -3,6 +3,10 @@ package de.workouttimer;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.Handler;
+import android.os.Looper;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -142,6 +146,30 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 26) vb.vibrate(VibrationEffect.createWaveform(t, -1));
                 else vb.vibrate(t, -1);
             } catch (Exception ignored) {}
+        }
+
+        /** Lautes Signal über den Alarm-Kanal: "start" = drei steigende Töne, "end" = lange Tonfolge. */
+        @JavascriptInterface
+        public void loudSignal(String kind) {
+            Handler h = new Handler(Looper.getMainLooper());
+            h.post(() -> {
+                try {
+                    ToneGenerator tg = new ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME);
+                    long total;
+                    if ("end".equals(kind)) {
+                        int[] seq = {0, 400, 800, 1200};
+                        for (int t : seq) h.postDelayed(() -> tg.startTone(ToneGenerator.TONE_CDMA_HIGH_L, 300), t);
+                        h.postDelayed(() -> tg.startTone(ToneGenerator.TONE_CDMA_HIGH_L, 1400), 1600);
+                        total = 3200;
+                    } else {
+                        h.postDelayed(() -> tg.startTone(ToneGenerator.TONE_PROP_BEEP, 200), 0);
+                        h.postDelayed(() -> tg.startTone(ToneGenerator.TONE_PROP_BEEP, 200), 300);
+                        h.postDelayed(() -> tg.startTone(ToneGenerator.TONE_CDMA_HIGH_L, 900), 600);
+                        total = 1700;
+                    }
+                    h.postDelayed(tg::release, total);
+                } catch (Exception ignored) {}
+            });
         }
 
         @JavascriptInterface
