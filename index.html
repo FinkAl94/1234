@@ -76,7 +76,22 @@ h1,h2,h3,p{margin:0}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .stack>*+*{margin-top:10px}
 
+.ib{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;flex:none}
+.ib svg{width:24px;height:24px}
+.top .sp{flex:1}
+.top .ib:last-child{margin-right:-12px}
+.top h1,.top h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu{position:fixed;z-index:20;min-width:200px;padding:8px;border-radius:16px;background:var(--surface);box-shadow:0 8px 32px rgba(0,0,0,.45);display:grid}
+.menu button{min-height:48px;padding:8px 16px;border-radius:8px;text-align:left;font-weight:600}
+.menu button:hover{background:var(--surface2)}
+.menu button.x{color:var(--danger)}
+.more{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;font-weight:600;color:var(--link)}
+.more svg{width:20px;height:20px}.more.open svg{transform:rotate(180deg)}
+
 /* Home */
+.wcard .whead{display:flex;align-items:flex-start;gap:8px}
+.wcard .whead .wmain{flex:1;min-width:0}
+.wcard .whead .ib{margin:-8px -8px 0 0}
 .wcard .wmain{cursor:pointer}
 .wcard h3{font-size:19px;font-weight:700;margin-bottom:4px}
 .wcard .meta{font-size:14px;color:var(--muted)}
@@ -225,7 +240,7 @@ h1,h2,h3,p{margin:0}
 .repsctl button{min-width:48px;height:48px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);font-weight:700;font-size:16px;padding:0 8px}
 .repsctl input{width:76px;text-align:center;font-size:22px;font-weight:800;padding:8px 4px;font-variant-numeric:tabular-nums}
 .repsex{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.5;text-align:center}
-.badge{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--surface2);color:var(--muted);margin-left:6px;vertical-align:2px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--surface2);color:var(--muted);flex:none}
 
 /* History */
 .hitem{display:flex;align-items:center;gap:12px;cursor:pointer}
@@ -269,6 +284,10 @@ let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
 
 const I = {
+  more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></svg>',
+  hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.8v4.6h4.6M12 7.5V12l3 2"/></svg>',
+  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>',
+  down:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
   pause:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
@@ -363,6 +382,7 @@ const app = $('#app');
 let view = { name:'home' };
 function go(name, params){ view = Object.assign({ name }, params || {}); render(); window.scrollTo(0, 0); }
 function render(){
+  menuEl = null;
   switch (view.name) {
     case 'home': app.innerHTML = homeHTML(); break;
     case 'edit': app.innerHTML = editHTML(); break;
@@ -375,29 +395,48 @@ function render(){
 }
 
 /* ================= Ansichten ================= */
+/* ⋮-Menü für alles Seltene */
+const menuBtn = (kind, id, label) => `<button class="ib" data-act="menu" data-menu="${kind}" data-id="${id}" aria-haspopup="menu" aria-label="${esc(label)}">${I.more}</button>`;
+const MENUS = {
+  workout: () => [['Bearbeiten','edit'], ['Duplizieren','dupW'], ['Löschen','delW','x']],
+  draft: () => [['Duplizieren','dupW'], ['Löschen','delW','x']],
+  entry: () => [['Eintrag löschen','delHist','x']]
+};
+let menuEl = null;
+function closeMenu(){ if (!menuEl) return false; menuEl.remove(); menuEl = null; return true; }
+function openMenu(b){
+  const same = menuEl && menuEl._btn === b; closeMenu(); if (same) return;
+  const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu'); m._btn = b;
+  m.innerHTML = MENUS[b.dataset.menu](b.dataset.id).map(([l, act, cls, off]) => `<button role="menuitem" class="${cls || ''}" data-act="${act}" data-id="${b.dataset.id}" data-i="${b.dataset.id}" ${off ? 'disabled' : ''}>${l}</button>`).join('');
+  app.appendChild(m); menuEl = m;
+  const r = b.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+  m.style.right = Math.max(8, vw - r.right) + 'px';
+  m.style.top = (r.bottom + m.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - m.offsetHeight - 4) : r.bottom + 4) + 'px';
+  m.querySelector('button:not(:disabled)').focus({ preventScroll:true });
+}
+document.addEventListener('pointerdown', e => { if (menuEl && !e.target.closest('.menu,[data-act="menu"]')) closeMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && menuEl) { const b = menuEl._btn; closeMenu(); b.focus(); } });
+window.addEventListener('scroll', closeMenu, { passive:true });
+
 function homeHTML(){
   /* Nur ein Startknopf ist golden: das zuletzt trainierte, sonst das erste Workout */
   const last = db.history.find(h => getW(h.wid)), main = last ? last.wid : (db.workouts[0] || {}).id;
   const list = db.workouts.map(w => `
     <article class="card wcard">
-      <div class="wmain" data-act="setup" data-id="${w.id}">
+      <div class="whead"><div class="wmain" data-act="setup" data-id="${w.id}">
         <h3>${esc(w.name)}</h3>
         <div class="meta">${plural(w.exercises.length,'Übung','Übungen')} · zuletzt: ${MODES[w.settings.mode]}</div>
         <div class="exl">${esc(w.exercises.map(x => x.name).join(' · '))}</div>
-      </div>
+      </div>${menuBtn('workout', w.id, 'Optionen für ' + w.name)}</div>
       <div class="wbtns">
-        <button class="btn plain sm" data-act="edit" data-id="${w.id}">Bearbeiten</button>
         <button class="btn ${w.id === main ? 'primary' : 'ghost'} sm" data-act="setup" data-id="${w.id}">Starten ▶</button>
       </div>
     </article>`).join('');
   return `<div class="wrap">
-    <header class="top"><h1>Workout-Timer</h1></header>
+    <header class="top"><h1>Workout-Timer</h1><span class="sp"></span>
+      <button class="ib" data-act="history" aria-label="Verlauf" title="Verlauf">${I.hist}</button><button class="ib" data-act="prefs" aria-label="Einstellungen" title="Einstellungen">${I.gear}</button></header>
     ${list || '<div class="empty">Noch keine Workouts gespeichert.</div>'}
     <button class="btn add" data-act="new">+ Neues Workout</button>
-    <div class="row2">
-      <button class="btn ghost" data-act="history">Verlauf (${db.history.length})</button>
-      <button class="btn ghost" data-act="prefs">Einstellungen</button>
-    </div>
   </div>`;
 }
 
@@ -417,14 +456,13 @@ function editHTML(){
       </div>
     </li>`).join('');
   return `<div class="wrap">
-    <header class="top"><button class="back" data-act="editBack">‹ Zurück</button><h2>${view.isNew ? 'Neues Workout' : 'Workout bearbeiten'}</h2></header>
+    <header class="top"><button class="back" data-act="editBack">‹ Zurück</button><h2>${view.isNew ? 'Neues Workout' : 'Workout bearbeiten'}</h2>${view.isNew ? '' : `<span class="sp"></span>${menuBtn('draft', d.id, 'Optionen')}`}</header>
     <label class="lbl" for="wname">Name</label>
     <input class="in big" id="wname" data-field="name" value="${esc(d.name)}" placeholder="z. B. Montag Ganzkörper" autocomplete="off">
     <label class="lbl">Übungen in Reihenfolge</label>
     <ol class="exedit">${rows}</ol>
     <button class="btn ghost full" data-act="addEx">+ Übung hinzufügen</button>
     <div class="sticky"><button class="btn primary full" data-act="saveW">Speichern</button></div>
-    ${view.isNew ? '' : `<div class="row2"><button class="btn ghost" data-act="dupW">Duplizieren</button><button class="btn dangerg" data-act="delW">Löschen</button></div>`}
   </div>`;
 }
 
@@ -468,15 +506,15 @@ function setupHTML(){
         ${stepper('interval.work','Belastung',c.work,'s')}
         ${stepper('interval.rest','Pause',c.rest,'s')}
         ${stepper('interval.rounds','Runden',c.rounds,'×','1 Runde = alle Übungen einmal')}
-        ${stepper('interval.roundRest','Rundenpause',c.roundRest,'s','0 = normale Pause')}
+        ${view.more || c.roundRest ? stepper('interval.roundRest','Rundenpause',c.roundRest,'s','0 = normale Pause') : `<button class="more" data-act="more">Mehr: Rundenpause ${I.down}</button>`}
       </div>
       <div class="summary">${plural(n,'Übung','Übungen')} × ${plural(c.rounds,'Runde','Runden')} = <b>${n*c.rounds} Intervalle</b><br>Dauer: <b>${fmt(tot)} min</b>${db.prefs.prep ? ` <span class="muted">(+ ${db.prefs.prep} s Vorbereitung)</span>` : ''}</div>`;
   } else if (m === 'amrap') {
     body = `<div class="card" style="margin-top:14px;padding:4px 16px">${stepper('amrap.minutes','Zeitlimit',s.amrap.minutes,'min')}</div>
-      <p class="hint">Der Timer läuft rückwärts. Tippe nach jeder kompletten Runde auf den großen Button. Am Ende trägst du die Wiederholungen der angefangenen Runde ein und siehst alle Rundenzeiten mit Durchschnitt.</p>`;
+      <p class="hint">So viele Runden wie möglich: Tippe nach jeder Runde auf den großen Knopf.</p>`;
   } else {
     body = `<div class="card" style="margin-top:14px;padding:4px 16px">${stepper('fortime.rounds','Runden',s.fortime.rounds,'×')}${stepper('fortime.cap','Zeitlimit',s.fortime.cap,'min','Time Cap · 0 = kein Limit')}</div>
-      <p class="hint">Die Stoppuhr läuft. Tippe nach jeder Runde auf den großen Button – nach der letzten Runde stoppt die Zeit automatisch.${s.fortime.cap ? ` Ist das Zeitlimit von ${s.fortime.cap} min vorher erreicht, endet das Training dort und du trägst die Wiederholungen der angefangenen Runde ein.` : ''}</p>`;
+      <p class="hint">Alle Runden so schnell wie möglich: Tippe nach jeder Runde auf den großen Knopf.${s.fortime.cap ? ` Spätestens nach ${s.fortime.cap} min ist Schluss.` : ''}</p>`;
   }
   return `<div class="wrap">
     <header class="top"><button class="back" data-act="home">‹ Workouts</button></header>
@@ -822,11 +860,11 @@ function resultHTML(){
   }
   const canAgain = !!getW(r.wid);
   const btns = view.fromHistory
-    ? `<div class="row2"><button class="btn ghost" data-act="history">‹ Verlauf</button><button class="btn dangerg" data-act="delHist" data-id="${r.id}">Eintrag löschen</button></div>`
+    ? `<button class="btn primary full" data-act="setup" data-id="${r.wid}" ${canAgain ? '' : 'disabled'}>Nochmal trainieren</button>`
     : `<div class="row2"><button class="btn ghost" data-act="setup" data-id="${r.wid}" ${canAgain ? '' : 'disabled'}>Nochmal</button><button class="btn primary" data-act="home">Fertig</button></div>`;
   const ttl = isComplete(r) ? 'Geschafft!' : r.capped ? 'Zeitlimit erreicht' : 'Training beendet', cmp = compareText(r);
   return `<div class="wrap">
-    <header class="top"><h2>${esc(r.workout)}<span class="badge">${MODES[r.mode]}</span></h2></header>
+    <header class="top">${view.fromHistory ? '<button class="back" data-act="history">‹ Verlauf</button>' : ''}<h2>${esc(r.workout)}</h2><span class="badge">${MODES[r.mode]}</span>${view.fromHistory ? '<span class="sp"></span>' + menuBtn('entry', r.id, 'Optionen') : ''}</header>
     <div class="hero ${view.fresh ? 'fresh' : ''}">${isComplete(r) ? `<div class="ok">${I.check}</div>` : ''}<div class="ttl">${ttl}</div>${hero}
       ${cmp ? `<div class="cmp">${cmp}</div>` : ''}<div class="date">${dateStr(r.date)}</div></div>
     ${hasPartial(r) ? repsCard(r) : ''}
@@ -878,6 +916,8 @@ function setStep(key, val){
 function persistSetup(){ const w = getW(view.id); if (w) { w.settings = clone(view.s); save(); } }
 
 const A = {
+  menu: openMenu,
+  more: () => { view.more = !view.more; render(); },
   home: () => go('home'),
   history: () => go('history'),
   prefs: () => go('prefs'),
@@ -898,8 +938,8 @@ const A = {
     if (i >= 0) db.workouts[i] = d; else db.workouts.push(d);
     save(); toast('Gespeichert'); go('home');
   },
-  dupW: () => { const c = clone(view.draft); c.id = uid(); c.name = (c.name || 'Workout') + ' (Kopie)'; go('edit', { isNew:true, draft:c, dirty:true }); },
-  delW: () => { if (!confirm('Workout „' + (view.draft.name || 'Workout') + '“ löschen?')) return; db.workouts = db.workouts.filter(w => w.id !== view.draft.id); save(); go('home'); },
+  dupW: b => { const c = clone(view.draft || getW(b.dataset.id)); c.id = uid(); c.name = (c.name || 'Workout') + ' (Kopie)'; go('edit', { isNew:true, draft:c, dirty:true }); },
+  delW: b => { const d = view.draft || getW(b.dataset.id); if (!confirm('Workout „' + (d.name || 'Workout') + '“ löschen?')) return; db.workouts = db.workouts.filter(w => w.id !== d.id); save(); go('home'); },
   mode: b => { view.s.mode = b.dataset.mode; persistSetup(); render(); },
   preset: b => { view.s.interval.work = +b.dataset.w; view.s.interval.rest = +b.dataset.r; persistSetup(); render(); },
   step: b => { const k = b.dataset.k, [m, f] = k.split('.'); const cur = m === 'prefs' ? db.prefs[f] : view.s[m][f]; setStep(k, cur + Number(b.dataset.d)); },
@@ -931,6 +971,7 @@ const A = {
 
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  if (b.closest('.menu')) closeMenu();
   const f = A[b.dataset.act]; if (f) f(b, e);
 });
 app.addEventListener('input', e => {
@@ -980,6 +1021,7 @@ applyTheme();
 
 /* Zurück-Taste der Android-App: true = in der App behandelt */
 window.appBack = () => {
+  if (closeMenu()) return true;
   if (view.name === 'run') { A.stop(); return true; }
   if (view.name === 'edit') { A.editBack(); return true; }
   if (view.name === 'result' && view.fromHistory) { go('history'); return true; }
