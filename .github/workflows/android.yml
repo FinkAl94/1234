@@ -20,19 +20,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Signierschlüssel bereitstellen
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/app.keystore"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/app.keystore" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PASSWORD=$KS_PW" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Kein Secret ANDROID_KEYSTORE_BASE64 – APK wird mit wechselndem Schlüssel signiert. Updates erfordern dann Deinstallieren (vorher Workouts exportieren)."
-          fi
-
       - name: APK bauen
         working-directory: android
         run: |
@@ -45,13 +32,14 @@ jobs:
           name: workout-timer-apk
           path: workout-timer.apk
 
-      - name: Als Release veröffentlichen
+      # Nur Rohbau: Der feste Signierschlüssel liegt bewusst nicht bei GitHub, unterschrieben wird danach außerhalb.
+      - name: Rohbau ablegen
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-v1.${{ github.run_number }}
-          name: Workout-Timer 1.${{ github.run_number }} (Android)
+          name: Rohbau 1.${{ github.run_number }} (nicht installieren)
           body: |
-            Android-App zum Installieren: `workout-timer.apk` herunterladen und öffnen.
-            Updates einfach über die alte Version installieren – deine Workouts bleiben erhalten.
+            Nicht installieren: Dieser Rohbau trägt nicht den festen Signierschlüssel und passt deshalb nicht zur installierten App.
           files: workout-timer.apk
-          make_latest: true
+          prerelease: true
+          make_latest: false
