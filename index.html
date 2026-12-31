@@ -69,6 +69,7 @@ h1,h2,h3,p{margin:0}
 .btn.primary{background:var(--accent);color:var(--on-accent)}
 .btn.go{background:var(--work);color:var(--on-work);font-size:20px;font-weight:800;min-height:64px;border-radius:16px}
 .btn.ghost{background:var(--surface2);border:1px solid var(--line)}
+.btn.plain{color:var(--link)}
 .btn.dangerg{color:var(--danger);background:transparent;border:1px solid var(--danger-line)}
 .btn.full{width:100%}
 .btn.sm{min-height:40px;padding:8px 14px;font-size:15px}
@@ -139,8 +140,8 @@ h1,h2,h3,p{margin:0}
 .timer{font-weight:800;text-align:center;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em;font-size:min(34vw,30vh);margin:2vh 0 1vh}
 .timer.mid{font-size:min(30vw,22vh)}
 .timer.long{font-size:min(19vw,18vh)}
-.pausedtag{display:none;text-align:center;font-weight:800;letter-spacing:.2em;color:var(--text);margin-top:-4px}
-.paused .pausedtag{display:block}
+.pausedtag{visibility:hidden;line-height:24px;height:24px;text-align:center;font-weight:800;letter-spacing:.2em;color:var(--text)}
+.paused .pausedtag{visibility:visible}
 .strip{display:flex;gap:8px;margin:0 0 8px}
 .strip .grp{display:flex;gap:2px;min-width:0}
 .strip i{flex:1;min-width:0;height:12px;border-radius:3px;background:var(--ov3);overflow:hidden}
@@ -156,8 +157,6 @@ h1,h2,h3,p{margin:0}
 .exinfo{font-size:20px;color:var(--soft);margin-top:6px;min-height:1px}
 .nextbox{margin-top:2.5vh;background:var(--ov2);border-radius:16px;padding:12px 16px;text-align:center}
 .nextname{font-size:24px;font-weight:700;margin-top:2px;word-break:break-word}
-.nextbox.hi{background:var(--ov3)}
-.nextbox.hi .nextname{font-size:32px}
 .nextinfo{font-size:18px;color:var(--soft);margin-top:2px}
 .nextinfo:empty{display:none}
 .spacer{flex:1;min-height:8px}
@@ -377,6 +376,8 @@ function render(){
 
 /* ================= Ansichten ================= */
 function homeHTML(){
+  /* Nur ein Startknopf ist golden: das zuletzt trainierte, sonst das erste Workout */
+  const last = db.history.find(h => getW(h.wid)), main = last ? last.wid : (db.workouts[0] || {}).id;
   const list = db.workouts.map(w => `
     <article class="card wcard">
       <div class="wmain" data-act="setup" data-id="${w.id}">
@@ -385,8 +386,8 @@ function homeHTML(){
         <div class="exl">${esc(w.exercises.map(x => x.name).join(' · '))}</div>
       </div>
       <div class="wbtns">
-        <button class="btn ghost sm" data-act="edit" data-id="${w.id}">Bearbeiten</button>
-        <button class="btn primary sm" data-act="setup" data-id="${w.id}">Starten ▶</button>
+        <button class="btn plain sm" data-act="edit" data-id="${w.id}">Bearbeiten</button>
+        <button class="btn ${w.id === main ? 'primary' : 'ghost'} sm" data-act="setup" data-id="${w.id}">Starten ▶</button>
       </div>
     </article>`).join('');
   return `<div class="wrap">
@@ -521,8 +522,8 @@ function runHTML(){
       <div class="timer" id="timer"></div>
       <div class="pausedtag">PAUSIERT</div>
       <div class="prog"><i id="prog"></i></div>
-      <div class="now"><div class="cap">Jetzt</div><div class="exname" id="nowName"></div><div class="exinfo" id="nowInfo"></div></div>
-      <div class="nextbox" id="nextBox"><div class="cap">Als Nächstes</div><div class="nextname" id="nextName"></div><div class="nextinfo" id="nextInfo"></div></div>
+      <div class="now"><div class="cap" id="nowCap"></div><div class="exname" id="nowName"></div><div class="exinfo" id="nowInfo"></div></div>
+      <div class="nextbox"><div class="cap" id="nextCap"></div><div class="nextname" id="nextName"></div><div class="nextinfo" id="nextInfo"></div></div>
       <div class="spacer"></div>
       <div class="strip" id="strip" aria-hidden="true"></div>
       <div class="totalrow" id="total"></div>
@@ -553,7 +554,7 @@ function runHTML(){
     </div>`;
 }
 let el = {};
-function bindRun(){ el = {}; ['run','pill','meta','timer','prog','nowName','nowInfo','nextBox','nextName','nextInfo','total','pp','sRounds','sCur','sAvg','roundBtn','roundSub','undoBtn','strip'].forEach(id => el[id] = document.getElementById(id)); buildStrip(); }
+function bindRun(){ el = {}; ['run','pill','meta','timer','prog','nowName','nowInfo','nowCap','nextCap','nextName','nextInfo','total','pp','sRounds','sCur','sAvg','roundBtn','roundSub','undoBtn','strip'].forEach(id => el[id] = document.getElementById(id)); buildStrip(); }
 /* Gesamtfortschritt: ein Feld je Intervall (bei sehr vielen: je Runde). Gefüllt wird nur, was wirklich trainiert wurde. */
 function buildStrip(){
   let groups;
@@ -629,16 +630,14 @@ function showSeg(seg, idx){
   setPhase(seg.type);
   setT(el.pill, seg.type === 'work' ? 'BELASTUNG' : seg.type === 'rest' ? (seg.roundRest ? 'RUNDENPAUSE' : 'PAUSE') : 'BEREIT MACHEN');
   setT(el.meta, `Runde ${seg.round}/${R}\nÜbung ${seg.ex + 1}/${n}`);
-  if (seg.type === 'work') {
-    setT(el.nowName, exName(seg.ex)); setT(el.nowInfo, exInfo(seg.ex));
-    const nx = nextWorkAfter(idx);
-    setT(el.nextName, nx ? exName(nx.ex) : 'Geschafft – Ende!'); setT(el.nextInfo, nx && nx.round !== seg.round ? `Runde ${nx.round}` : '');
-    el.nextBox.classList.remove('hi');
-  } else {
-    setT(el.nowName, seg.type === 'rest' ? 'Pause' : 'Gleich geht’s los'); setT(el.nowInfo, '');
-    setT(el.nextName, exName(seg.ex)); setT(el.nextInfo, exInfo(seg.ex));
-    el.nextBox.classList.add('hi');
-  }
+  /* Groß steht immer die Übung, auf die es ankommt: die laufende, in Pause und Vorbereitung die nächste */
+  const cur = seg.type === 'work' ? idx : run.segs.findIndex((s, i) => i > idx && s.type === 'work');
+  const nx = nextWorkAfter(cur), here = run.segs[cur];
+  setT(el.nowCap, seg.type === 'work' ? 'Jetzt' : seg.type === 'prep' ? 'Gleich geht’s los mit' : 'Als Nächstes');
+  setT(el.nowName, exName(here.ex)); setT(el.nowInfo, exInfo(here.ex));
+  setT(el.nextCap, seg.type === 'work' ? 'Als Nächstes' : 'Danach');
+  setT(el.nextName, nx ? exName(nx.ex) : 'Geschafft – Ende!');
+  setT(el.nextInfo, nx ? [exInfo(nx.ex), nx.round !== here.round ? `Runde ${nx.round}` : ''].filter(Boolean).join(' · ') : '');
 }
 function announceSeg(seg){
   if (seg.type === 'work') { if (!(seg === run.segs.find(x => x.type === 'work') && loud('start'))) sfx.go(); vib(300); say(exName(seg.ex)); }
