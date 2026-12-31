@@ -180,9 +180,22 @@ h1,h2,h3,p{margin:0}
 .subctrls svg{width:22px;height:22px}
 
 /* Result */
-.hero{text-align:center;padding:10px 0 4px}
+.hero{text-align:center;padding:24px 16px;border-radius:var(--r);background:var(--bar);color:var(--on-bar)}
+.hero .ok{width:56px;height:56px;margin:0 auto 8px;border-radius:50%;background:#fff;color:#4f2683;display:grid;place-items:center}
+.hero .ok svg{width:32px;height:32px}
+.hero .ttl{font-size:24px;font-weight:800;margin-bottom:8px}
+.hero .cmp{margin-top:16px;font-weight:600;line-height:1.4}
+.hero .date{font-size:14px;margin-top:8px}
+.fresh .ok{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}
+.fresh .ok path{stroke-dasharray:24;animation:draw .45s .3s ease-out both}
+@keyframes pop{from{transform:scale(0)}}
+@keyframes draw{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.fresh .ok,.fresh .ok path{animation:none}}
+.next{margin-top:16px;line-height:1.45}
+.next b{display:block;margin-bottom:4px}
+.next .btn{margin-top:12px}
 .hero .big{font-size:56px;font-weight:900;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.05}
-.hero .sub{color:var(--muted);margin-top:6px}
+.hero .sub{margin-top:6px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .tile span{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -206,7 +219,6 @@ h1,h2,h3,p{margin:0}
 .repsctl button{min-width:48px;height:48px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);font-weight:700;font-size:16px;padding:0 8px}
 .repsctl input{width:76px;text-align:center;font-size:22px;font-weight:800;padding:8px 4px;font-variant-numeric:tabular-nums}
 .repsex{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.5;text-align:center}
-.hero .sub .plus{color:var(--link)}
 .badge{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--surface2);color:var(--muted);margin-left:6px;vertical-align:2px}
 
 /* History */
@@ -251,6 +263,7 @@ let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
 
 const I = {
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
   pause:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
   prev:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg>',
@@ -704,7 +717,7 @@ function finish(early, capped){
   if (!early) { if (!loud('end')) sfx.end(); vib([300,120,300]); say(capped ? 'Zeitlimit erreicht' : complete ? 'Geschafft!' : 'Training beendet'); }
   if (!did) { go('setup', { id:wid }); toast('Nichts trainiert, daher nicht gespeichert'); return; }
   db.history.unshift(r); db.history = db.history.slice(0, 500); save();
-  go('result', { res:r });
+  go('result', { res:r, fresh:true });
 }
 
 /* ================= Ergebnis & Verlauf ================= */
@@ -723,11 +736,39 @@ function headline(r){
 const dateStr = iso => new Date(iso).toLocaleString('de-DE', { weekday:'short', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
 const tile = (label, val, sub) => `<div class="tile"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
 
+/* Schluss: nur sagen, was wirklich geschafft wurde; Vergleich nur mit demselben Training (gleiche Übungen und Einstellungen) */
+const isComplete = r => !r.early && !r.capped && (r.mode !== 'interval' || r.intervalsDone === r.intervalsTotal);
+const sameTraining = (a, b) => a.wid === b.wid && a.mode === b.mode && JSON.stringify([a.cfg, a.exercises]) === JSON.stringify([b.cfg, b.exercises]);
+const dayStr = iso => new Date(iso).toLocaleDateString('de-DE', { day:'2-digit', month:'2-digit', year:'numeric' });
+function compareText(r){
+  if (!isComplete(r)) return '';
+  const older = db.history.slice(db.history.findIndex(h => h.id === r.id) + 1).filter(h => sameTraining(h, r));
+  if (r.mode === 'interval') {
+    if (r.roundsDone == null || older.some(h => h.roundsDone == null)) return '';   // alte Einträge zählten Übersprungenes mit
+    const n = older.filter(isComplete).length + 1;
+    return n > 1 ? `Dieses Training hast du zum ${n}. Mal komplett geschafft.` : 'Dieses Training hast du zum ersten Mal komplett geschafft.';
+  }
+  const p = older.find(isComplete);
+  if (!p) return 'Beim nächsten Mal siehst du hier den Vergleich.';
+  if (r.mode === 'fortime') {
+    const d = p.total - r.total;
+    return d >= 100 ? `${fmtDelta(d).slice(1)} schneller als am ${dayStr(p.date)}` : `Letztes Mal (${dayStr(p.date)}): ${fmtMs(p.total)}`;
+  }
+  const d = r.splits.length - p.splits.length, w = (r.extraReps || 0) - (p.extraReps || 0);
+  return d > 0 ? `${plural(d, 'Runde', 'Runden')} mehr als am ${dayStr(p.date)}` : d === 0 && w > 0 ? `${w} Wdh. mehr als am ${dayStr(p.date)}` : `Letztes Mal (${dayStr(p.date)}): ${headline(p)}`;
+}
+function nextHTML(r){
+  if (view.fromHistory) return '';
+  const i = db.workouts.findIndex(w => w.id === r.wid), nx = db.workouts.length > 1 ? db.workouts[(i + 1) % db.workouts.length] : null;
+  return `<div class="card next"><b>Wie geht’s weiter?</b>${hasPartial(r) ? 'Trag oben noch die Wiederholungen der angefangenen Runde ein. ' : ''}Dein Training ist im Verlauf gespeichert.
+    ${nx ? `<button class="btn ghost full" data-act="setup" data-id="${nx.id}">Nächstes Workout: ${esc(nx.name)}</button>` : ''}</div>`;
+}
+
 function resultHTML(){
   const r = view.res, st = r.splits ? stats(r.splits) : null;
   let hero = '', tiles = '', list = '';
   if (r.mode === 'interval') {
-    hero = `<div class="big">${fmt(r.total / 1000)}</div><div class="sub">${r.early ? 'vorzeitig beendet' : r.intervalsDone === r.intervalsTotal ? 'Alle Intervalle geschafft' : 'trainiert'}</div>`;
+    hero = `<div class="big">${fmt(r.total / 1000)}</div><div class="sub">${isComplete(r) ? `Alle ${r.intervalsTotal} Intervalle trainiert` : `${r.intervalsDone} von ${r.intervalsTotal} Intervallen trainiert`}</div>`;
     tiles = tile('Intervalle', `${r.intervalsDone}/${r.intervalsTotal}`, r.intervalsSkipped ? `${r.intervalsSkipped} übersprungen` : '') +
             (r.roundsDone == null ? tile('Runden geplant', r.cfg.rounds) : tile('Runden', `${r.roundsDone}/${r.cfg.rounds}`, r.roundsDone < r.cfg.rounds ? 'vollständig' : '')) +
             tile('Belastung', r.cfg.work + ' s') + tile('Pause', r.cfg.rest + ' s', r.cfg.roundRest ? `Rundenpause ${r.cfg.roundRest} s` : '');
@@ -737,7 +778,7 @@ function resultHTML(){
       ? `<div class="big">${plural(r.splits.length, 'Runde', 'Runden')}</div><div class="sub">${r.extraReps ? `<b class="plus">+ ${r.extraReps} Wdh.</b> · ` : ''}in ${fmt(r.total / 1000)} min${r.early ? ' · vorzeitig beendet' : ''}</div>`
       : r.capped
       ? `<div class="big">${r.splits.length}/${r.target} Runden</div><div class="sub">${r.extraReps ? `<b class="plus">+ ${r.extraReps} Wdh.</b> · ` : ''}Zeitlimit ${r.cap} min erreicht</div>`
-      : `<div class="big">${fmtMs(r.total)}</div><div class="sub">${r.early ? `abgebrochen nach ${r.splits.length} von ${r.target} Runden${repsTxt(r)}` : `${plural(r.target, 'Runde', 'Runden')} geschafft${r.cap ? ` · Zeitlimit ${r.cap} min` : ''}`}</div>`;
+      : `<div class="big">${fmtMs(r.total)}</div><div class="sub">${r.early ? `beendet nach ${r.splits.length} von ${r.target} Runden${repsTxt(r)}` : `${plural(r.target, 'Runde', 'Runden')} geschafft${r.cap ? ` · Zeitlimit ${r.cap} min` : ''}`}</div>`;
     tiles = tile('Ø Rundenzeit', st ? fmtMs(st.avg) : '–') +
             tile(amrap ? 'Zeitlimit' : 'Runden', amrap ? r.cfg.minutes + ' min' : `${r.splits.length}/${r.target}`) +
             tile('Schnellste', st ? fmtMs(st.min) : '–', st ? 'Runde ' + (r.splits.indexOf(st.min) + 1) : '') +
@@ -755,13 +796,15 @@ function resultHTML(){
   const canAgain = !!getW(r.wid);
   const btns = view.fromHistory
     ? `<div class="row2"><button class="btn ghost" data-act="history">‹ Verlauf</button><button class="btn dangerg" data-act="delHist" data-id="${r.id}">Eintrag löschen</button></div>`
-    : `<div class="row2"><button class="btn ghost" data-act="home">Übersicht</button><button class="btn primary" data-act="setup" data-id="${r.wid}" ${canAgain ? '' : 'disabled'}>Nochmal</button></div>`;
+    : `<div class="row2"><button class="btn ghost" data-act="setup" data-id="${r.wid}" ${canAgain ? '' : 'disabled'}>Nochmal</button><button class="btn primary" data-act="home">Fertig</button></div>`;
+  const ttl = isComplete(r) ? 'Geschafft!' : r.capped ? 'Zeitlimit erreicht' : 'Training beendet', cmp = compareText(r);
   return `<div class="wrap">
     <header class="top"><h2>${esc(r.workout)}<span class="badge">${MODES[r.mode]}</span></h2></header>
-    <div class="muted" style="margin:-12px 0 8px;font-size:14px">${dateStr(r.date)}</div>
-    <div class="hero">${hero}</div>
-    <div class="tiles">${tiles}</div>
+    <div class="hero ${view.fresh ? 'fresh' : ''}">${isComplete(r) ? `<div class="ok">${I.check}</div>` : ''}<div class="ttl">${ttl}</div>${hero}
+      ${cmp ? `<div class="cmp">${cmp}</div>` : ''}<div class="date">${dateStr(r.date)}</div></div>
     ${hasPartial(r) ? repsCard(r) : ''}
+    ${nextHTML(r)}
+    <div class="tiles">${tiles}</div>
     ${list}
     <div style="margin-top:22px">${btns}</div>
   </div>`;
@@ -782,7 +825,7 @@ function repsCard(r){
     <div class="repsex">${r.exercises.map(esc).join(' · ')}</div>
   </div>`;
 }
-function setReps(v){ const r = view.res; r.extraReps = clamp(isNaN(v) ? 0 : Math.round(v), 0, 9999); save(); render(); }
+function setReps(v){ const r = view.res; r.extraReps = clamp(isNaN(v) ? 0 : Math.round(v), 0, 9999); view.fresh = false; save(); render(); }
 
 function historyHTML(){
   const items = db.history.map(r => `<div class="card hitem" data-act="showHist" data-id="${r.id}">
