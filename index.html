@@ -570,7 +570,7 @@ function startRun(){
   unlockAudio();
   run = { mode:s.mode, wid:w.id, wname:w.name, ex:clone(w.exercises), cfg:clone(s[s.mode]), prep:db.prefs.prep*1000,
           acc:0, startedAt:now(), running:true, splits:[], lastMark:0, lastTap:0, segIdx:-1, lastCount:null, started:false, phase:null };
-  if (run.mode === 'interval') { const b = buildSegments(run.ex, run.cfg, db.prefs.prep); run.segs = b.segs; run.total = b.total; }
+  if (run.mode === 'interval') { const b = buildSegments(run.ex, run.cfg, db.prefs.prep); run.segs = b.segs; run.total = b.total; run.trained = b.segs.map(() => 0); run.creditE = 0; }
   if (run.mode === 'amrap') run.dur = run.cfg.minutes * 60000;
   if (run.mode === 'fortime') run.capMs = (run.cfg.cap || 0) * 60000;
   lockScreen();
@@ -585,7 +585,15 @@ function countdownBeeps(remMs, segDur){
   if (run.running && s >= 1 && s <= 3 && run.lastCount !== s && remMs < segDur - 250) { run.lastCount = s; sfx.tick(); }
 }
 
+/* Nur wirklich abgelaufene Zeit zählt. Sprünge mit „Weiter“/„Zurück“ werden nicht gutgeschrieben. */
+function credit(e){
+  if (e > run.creditE) run.segs.forEach((s, i) => { const o = Math.min(e, s.start + s.dur) - Math.max(run.creditE, s.start); if (o > 0) run.trained[i] += o; });
+  run.creditE = e;
+}
+const segDone = i => run.trained[i] >= run.segs[i].dur - 50;
+
 function tickInterval(e){
+  credit(Math.min(e, run.total));
   const segs = run.segs;
   if (e >= run.total) return finish(false);
   let idx = 0; for (let i = segs.length - 1; i >= 0; i--) if (e >= segs[i].start) { idx = i; break; }
@@ -682,7 +690,7 @@ function togglePause(){
   el.pp.innerHTML = run.mode === 'interval' ? (run.running ? I.pause : I.play) : (run.running ? I.pause + ' Pause' : I.play + ' Weiter');
   tick();
 }
-function jumpTo(ms){ run.acc = ms; run.startedAt = now(); run.segIdx = -1; tick(); }
+function jumpTo(ms){ credit(Math.min(elapsed(), run.total)); run.creditE = ms; run.acc = ms; run.startedAt = now(); run.segIdx = -1; tick(); }
 function skipSeg(){ const i = run.segIdx; if (i < run.segs.length - 1) jumpTo(run.segs[i + 1].start); else finish(true); }
 function prevSeg(){ const i = run.segIdx, seg = run.segs[i]; jumpTo(elapsed() - seg.start > 2000 || i === 0 ? seg.start : run.segs[i - 1].start); }
 
@@ -691,12 +699,18 @@ function finish(early, capped){
   const e = elapsed();
   clearInterval(run.timer); unlockScreen();
   const r = { id:uid(), date:new Date().toISOString(), wid:run.wid, workout:run.wname, mode:run.mode, cfg:run.cfg, exercises:run.ex.map(x => x.name), early };
-  const did = e > run.prep + 1000 || run.splits.length > 0;
+  if (run.mode === 'interval') credit(Math.min(e, run.total));
+  const sumOf = t => run.segs.reduce((a, s, i) => a + (t(s) ? run.trained[i] : 0), 0);
+  const did = run.mode === 'interval' ? sumOf(s => s.type !== 'prep') > 1000 : e > run.prep + 1000 || run.splits.length > 0;
   if (run.mode === 'interval') {
-    const works = run.segs.filter(s => s.type === 'work');
+    const works = run.segs.map((s, i) => ({ s, i })).filter(x => x.s.type === 'work');
+    const done = works.filter(x => segDone(x.i));
     r.intervalsTotal = works.length;
-    r.intervalsDone = works.filter(s => s.start + s.dur <= e + 50).length;
-    r.total = Math.max(0, Math.min(e, run.total) - run.prep);
+    r.intervalsDone = done.length;
+    r.intervalsSkipped = works.filter(x => !segDone(x.i) && (!early || x.i < run.segIdx)).length;
+    r.roundsDone = Array.from({ length:run.cfg.rounds }, (_, k) => works.filter(x => x.s.round === k + 1).every(x => segDone(x.i))).filter(Boolean).length;
+    r.worked = sumOf(s => s.type === 'work');
+    r.total = sumOf(s => s.type !== 'prep');
     r.planned = run.total - run.prep;
   } else {
     r.splits = run.splits.slice();
@@ -709,10 +723,10 @@ function finish(early, capped){
     }
     r.extraReps = 0;
   }
-  const wid = run.wid;
+  const wid = run.wid, complete = r.mode !== 'interval' || r.intervalsDone === r.intervalsTotal;
   run = null;
-  if (!early) { if (!loud('end')) sfx.end(); vib([300,120,300]); say(capped ? 'Zeitlimit erreicht' : 'Geschafft!'); }
-  if (!did) { go('setup', { id:wid }); return; }
+  if (!early) { if (!loud('end')) sfx.end(); vib([300,120,300]); say(capped ? 'Zeitlimit erreicht' : complete ? 'Geschafft!' : 'Training beendet'); }
+  if (!did) { go('setup', { id:wid }); toast('Nichts trainiert, daher nicht gespeichert'); return; }
   db.history.unshift(r); db.history = db.history.slice(0, 500); save();
   go('result', { res:r });
 }
@@ -737,8 +751,9 @@ function resultHTML(){
   const r = view.res, st = r.splits ? stats(r.splits) : null;
   let hero = '', tiles = '', list = '';
   if (r.mode === 'interval') {
-    hero = `<div class="big">${fmt(r.total / 1000)}</div><div class="sub">${r.early ? 'vorzeitig beendet' : 'Alle Intervalle geschafft'}</div>`;
-    tiles = tile('Intervalle', `${r.intervalsDone}/${r.intervalsTotal}`) + tile('Runden', r.cfg.rounds) +
+    hero = `<div class="big">${fmt(r.total / 1000)}</div><div class="sub">${r.early ? 'vorzeitig beendet' : r.intervalsDone === r.intervalsTotal ? 'Alle Intervalle geschafft' : 'trainiert'}</div>`;
+    tiles = tile('Intervalle', `${r.intervalsDone}/${r.intervalsTotal}`, r.intervalsSkipped ? `${r.intervalsSkipped} übersprungen` : '') +
+            (r.roundsDone == null ? tile('Runden geplant', r.cfg.rounds) : tile('Runden', `${r.roundsDone}/${r.cfg.rounds}`, r.roundsDone < r.cfg.rounds ? 'vollständig' : '')) +
             tile('Belastung', r.cfg.work + ' s') + tile('Pause', r.cfg.rest + ' s', r.cfg.roundRest ? `Rundenpause ${r.cfg.roundRest} s` : '');
   } else {
     const amrap = r.mode === 'amrap';
