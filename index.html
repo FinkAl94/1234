@@ -141,6 +141,13 @@ h1,h2,h3,p{margin:0}
 .timer.long{font-size:min(19vw,18vh)}
 .pausedtag{display:none;text-align:center;font-weight:800;letter-spacing:.2em;color:var(--text);margin-top:-4px}
 .paused .pausedtag{display:block}
+.strip{display:flex;gap:8px;margin:0 0 8px}
+.strip .grp{display:flex;gap:2px;min-width:0}
+.strip i{flex:1;min-width:0;height:12px;border-radius:3px;background:var(--ov3);overflow:hidden}
+.strip i u{display:block;height:100%;width:0;background:var(--fill)}
+.strip i.skip{background:repeating-linear-gradient(135deg,var(--ov3) 0 3px,transparent 3px 6px)}
+.strip.many,.strip.many .grp{gap:1px}
+.stats+.strip{margin:12px 0 0}
 .prog{height:8px;border-radius:99px;background:var(--ov3);overflow:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--fill);border-radius:99px}
 .now{margin-top:3vh;text-align:center}
@@ -517,6 +524,7 @@ function runHTML(){
       <div class="now"><div class="cap">Jetzt</div><div class="exname" id="nowName"></div><div class="exinfo" id="nowInfo"></div></div>
       <div class="nextbox" id="nextBox"><div class="cap">Als Nächstes</div><div class="nextname" id="nextName"></div><div class="nextinfo" id="nextInfo"></div></div>
       <div class="spacer"></div>
+      <div class="strip" id="strip" aria-hidden="true"></div>
       <div class="totalrow" id="total"></div>
       <div class="ctrls">
         <button data-act="prev" aria-label="Zurück">${I.prev}</button>
@@ -531,10 +539,11 @@ function runHTML(){
       <div class="timer ${amrap ? 'mid' : 'long'}" id="timer"></div>
       <div class="pausedtag">PAUSIERT</div>
       <div class="stats">
-        <div class="stat"><span>${amrap ? 'Runden' : 'Runde'}</span><b id="sRounds"></b></div>
+        <div class="stat"><span>${amrap ? 'Runden' : 'Geschafft'}</span><b id="sRounds"></b></div>
         <div class="stat"><span>Diese Runde</span><b id="sCur">0:00</b></div>
         <div class="stat"><span>Ø Runde</span><b id="sAvg">–</b></div>
       </div>
+      <div class="strip" id="strip" aria-hidden="true"></div>
       <div class="rexl"><ol>${run.ex.map(x => `<li>${esc(x.name)}${x.info ? ` <small>· ${esc(x.info)}</small>` : ''}</li>`).join('')}</ol></div>
       <button class="roundbtn" data-act="round" id="roundBtn"><span class="t1">Runde fertig</span><span class="t2" id="roundSub"></span></button>
       <div class="subctrls">
@@ -544,7 +553,22 @@ function runHTML(){
     </div>`;
 }
 let el = {};
-function bindRun(){ el = {}; ['run','pill','meta','timer','prog','nowName','nowInfo','nextBox','nextName','nextInfo','total','pp','sRounds','sCur','sAvg','roundBtn','roundSub','undoBtn'].forEach(id => el[id] = document.getElementById(id)); }
+function bindRun(){ el = {}; ['run','pill','meta','timer','prog','nowName','nowInfo','nextBox','nextName','nextInfo','total','pp','sRounds','sCur','sAvg','roundBtn','roundSub','undoBtn','strip'].forEach(id => el[id] = document.getElementById(id)); buildStrip(); }
+/* Gesamtfortschritt: ein Feld je Intervall (bei sehr vielen: je Runde). Gefüllt wird nur, was wirklich trainiert wurde. */
+function buildStrip(){
+  let groups;
+  if (run.mode === 'interval') {
+    const works = run.segs.map((s, i) => ({ s, i })).filter(x => x.s.type === 'work');
+    groups = Array.from({ length:run.cfg.rounds }, (_, r) => works.filter(x => x.s.round === r + 1).map(x => [x.i]));
+    if (works.length > 40) groups = [groups.map(g => g.flat())];
+  } else groups = [Array.from({ length:run.mode === 'amrap' ? 1 : run.cfg.rounds }, (_, i) => [i])];
+  const n = groups.flat().length;
+  el.strip.classList.toggle('many', n > 40);
+  el.strip.innerHTML = groups.map(g => `<div class="grp" style="flex:${g.length}">${g.map(() => '<i><u></u></i>').join('')}</div>`).join('');
+  const cells = groups.flat(); run.cells = [...el.strip.querySelectorAll('i')].map((node, k) => ({ node, bar:node.firstChild, idx:cells[k] }));
+}
+function drawStrip(frac, passed){ run.cells.forEach((c, k) => { c.bar.style.width = (100 * clamp(frac(c, k), 0, 1)).toFixed(1) + '%'; if (passed) c.node.classList.toggle('skip', passed(c)); }); }
+
 function setT(node, v){ if (node && node._v !== v) { node.textContent = v; node._v = v; } }
 function setPhase(ph){ if (el.run && run.phase !== ph) { el.run.classList.remove('ph-work','ph-rest','ph-prep'); el.run.classList.add('ph-' + ph); run.phase = ph; } }
 
@@ -592,7 +616,10 @@ function tickInterval(e){
   countdownBeeps(rem, seg.dur);
   setT(el.timer, fmtCount(rem));
   el.prog.style.width = (100 * (1 - rem / seg.dur)).toFixed(2) + '%';
-  setT(el.total, 'Gesamt noch ' + fmt(Math.ceil((run.total - e) / 1000)));
+  drawStrip(c => c.idx.reduce((a, i) => a + Math.min(run.trained[i], segs[i].dur), 0) / c.idx.reduce((a, i) => a + segs[i].dur, 0),
+            c => c.idx.every(i => i < idx) && !c.idx.every(segDone));
+  const works = segs.map((s, i) => i).filter(i => segs[i].type === 'work');
+  setT(el.total, `${works.filter(segDone).length} von ${works.length} Intervallen geschafft · noch ${fmt(Math.ceil((run.total - e) / 1000))}`);
 }
 
 function nextWorkAfter(idx){ for (let i = idx + 1; i < run.segs.length; i++) if (run.segs[i].type === 'work') return run.segs[i]; return null; }
@@ -627,7 +654,7 @@ function tickRounds(e){
     countdownBeeps(rem, run.prep);
     setT(el.timer, fmtCount(rem));
     el.roundBtn.disabled = true; el.undoBtn.disabled = true;
-    setT(el.sRounds, amrap ? '0' : `1/${N}`); setT(el.roundSub, amrap ? 'Runde 1' : `Runde 1 von ${N}`);
+    setT(el.sRounds, amrap ? '0' : `0/${N}`); setT(el.roundSub, amrap ? 'Runde 1' : `Runde 1 von ${N}`);
     return;
   }
   if (!run.started) { run.started = true; run.lastCount = null; setPhase('work'); setT(el.pill, amrap ? 'AMRAP' : 'FOR TIME'); el.roundBtn.disabled = false; if (run.running) { if (!loud('start')) sfx.go(); vib(300); say('Los!'); } }
@@ -647,12 +674,13 @@ function tickRounds(e){
       if (run.running && !run.saidMinute && run.capMs - main <= 60000 && run.capMs > 120000) { run.saidMinute = true; say('Noch eine Minute'); beep(990, .2); }
     }
     setT(el.timer, fmtMs(main));
-    setT(el.sRounds, `${Math.min(k + 1, N)}/${N}`);
-    setT(el.roundSub, k + 1 >= N ? `Letzte Runde (${N}/${N})` : `Runde ${k + 1} von ${N}`);
+    setT(el.sRounds, `${k}/${N}`);
+    setT(el.roundSub, k + 1 >= N ? `Letzte Runde (${N}.)` : `Runde ${k + 1} von ${N}`);
   }
   setT(el.meta, amrap ? `${run.cfg.minutes} min` : run.capMs ? `Cap ${run.cfg.cap} min\nnoch ${fmt(Math.ceil((run.capMs - main) / 1000))}` : `${N} Runden`);
   setT(el.sCur, fmt(Math.floor((main - run.lastMark) / 1000)));
   setT(el.sAvg, k ? fmt(Math.round(run.lastMark / k / 1000)) : '–');
+  drawStrip((c, i) => amrap ? main / run.dur : i < k ? 1 : 0);
   el.undoBtn.disabled = !k;
 }
 
