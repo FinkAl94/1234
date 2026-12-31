@@ -72,7 +72,7 @@ h1,h2,h3,p{margin:0}
 .btn.plain{color:var(--link)}
 .btn.dangerg{color:var(--danger);background:transparent;border:1px solid var(--danger-line)}
 .btn.full{width:100%}
-.btn.sm{min-height:40px;padding:8px 16px;font-size:15px}
+.btn.sm{min-height:48px;padding:8px 16px;font-size:15px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .stack>*+*{margin-top:8px}
 
@@ -82,11 +82,11 @@ h1,h2,h3,p{margin:0}
 .top .ib:last-child{margin-right:-8px}
 .top .ib:first-child{margin-left:-8px;margin-right:-4px}
 .top h1,.top h2{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.menu{position:fixed;z-index:20;min-width:200px;padding:8px;border-radius:16px;background:var(--surface);box-shadow:0 8px 32px rgba(0,0,0,.45);display:grid}
+.menu{position:fixed;z-index:20;min-width:200px;padding:8px;border-radius:16px;background:var(--surface2);box-shadow:0 8px 32px rgba(0,0,0,.45);display:grid}
 .menu button{min-height:48px;padding:8px 16px;border-radius:8px;text-align:left;font-weight:600}
-.menu button:hover{background:var(--surface2)}
+.menu button:hover{background:var(--surface)}
 .menu button.x{color:var(--danger)}
-.more{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;font-weight:600;color:var(--link)}
+.more{width:100%;padding:0;min-height:48px;display:flex;align-items:center;justify-content:space-between;font-weight:600;color:var(--link)}
 .more svg{width:20px;height:20px}.more.open svg{transform:rotate(180deg)}
 
 /* Home */
@@ -127,7 +127,7 @@ h1,h2,h3,p{margin:0}
 .seg button{padding:8px 4px;border-radius:10px;font-weight:700;font-size:15px;color:var(--muted)}
 .seg button.on{background:var(--bar);color:var(--on-bar)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
-.chip{padding:8px 8px;border-radius:999px;background:var(--surface);font-size:14px;font-weight:600;min-height:48px}
+.chip{padding:8px 16px;border-radius:999px;background:var(--surface);font-size:14px;font-weight:600;min-height:48px}
 .chip.on{background:var(--bar);color:var(--on-bar)}
 .stepper{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .stepper:last-child{border-bottom:0}
@@ -232,7 +232,7 @@ h1,h2,h3,p{margin:0}
 .tile b{display:block;font-size:24px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}
 .tile small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 .splits{list-style:none;margin:0;padding:0}
-.split{display:grid;grid-template-columns:88px 1fr auto;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.split{display:grid;grid-template-columns:88px 1fr 128px;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .split:last-child{border-bottom:0}
 .split .n{font-weight:600;color:var(--text2);font-size:15px}
 .split .bar{height:10px;background:var(--surface2);border-radius:99px;overflow:hidden}
@@ -250,7 +250,7 @@ h1,h2,h3,p{margin:0}
 
 /* History */
 .hitem{display:flex;align-items:center;gap:8px;cursor:pointer}
-.hitem .l{flex:1;min-width:0}
+.hitem .l{flex:1;min-width:0;overflow-wrap:anywhere}
 .hitem .l b{display:block;font-size:17px}
 .hitem .l small{color:var(--muted);font-size:13px}
 .hitem .r{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;font-size:16px;white-space:nowrap}
@@ -541,7 +541,7 @@ function setupHTML(){
     <header class="top"><button class="ib" data-act="home" aria-label="Zurück">${I.back}</button><h2>${esc(w.name)}</h2><span class="sp"></span>${menuBtn('workout', w.id, 'Optionen')}</header>
     <div class="seg">${Object.keys(MODES).map(k => `<button class="${k === m ? 'on' : ''}" data-act="mode" data-mode="${k}">${MODES[k]}</button>`).join('')}</div>
     ${body}
-    <label class="lbl">Reihenfolge <button class="back" style="font-size:13px;text-transform:none;letter-spacing:0;padding:0 0 0 8px" data-act="edit" data-id="${w.id}">bearbeiten</button></label>
+    <label class="lbl">Reihenfolge <button class="back" style="font-size:14px;text-transform:none;letter-spacing:0;padding:16px 8px;margin:-16px 0" data-act="edit" data-id="${w.id}">bearbeiten</button></label>
     <ol class="preview">${w.exercises.map(x => `<li>${esc(x.name)}${x.info ? ` <small>· ${esc(x.info)}</small>` : ''}</li>`).join('')}</ol>
     <div class="sticky"><button class="btn go full" data-act="start">Los geht's ▶</button></div>
   </div>`;
@@ -824,7 +824,7 @@ const dateStr = iso => new Date(iso).toLocaleString('de-DE', { weekday:'short', 
 const tile = (label, val, sub) => `<div class="tile"><span>${label}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
 
 /* Schluss: nur sagen, was wirklich geschafft wurde; Vergleich nur mit demselben Training (gleiche Übungen und Einstellungen) */
-const isComplete = r => !r.early && !r.capped && (r.mode !== 'interval' || r.intervalsDone === r.intervalsTotal);
+const isComplete = r => !r.early && !r.capped && !(r.mode === 'amrap' && !r.splits.length) && (r.mode !== 'interval' || r.intervalsDone === r.intervalsTotal);
 const sameTraining = (a, b) => a.wid === b.wid && a.mode === b.mode && JSON.stringify([a.cfg, a.exercises]) === JSON.stringify([b.cfg, b.exercises]);
 const dayStr = iso => new Date(iso).toLocaleDateString('de-DE', { day:'2-digit', month:'2-digit', year:'numeric' });
 function compareText(r){
@@ -855,7 +855,7 @@ function resultHTML(){
   const r = view.res, st = r.splits ? stats(r.splits) : null;
   let hero = '', tiles = '', list = '';
   if (r.mode === 'interval') {
-    hero = `<div class="big">${fmt(r.total / 1000)}</div><div class="sub">${isComplete(r) ? `Alle ${r.intervalsTotal} Intervalle trainiert` : `${r.intervalsDone} von ${r.intervalsTotal} Intervallen trainiert`}</div>`;
+    hero = `<div class="big">${fmt(r.total / 1000)}</div><div class="sub">${r.roundsDone == null ? `${r.intervalsDone} von ${r.intervalsTotal} Intervallen · alter Eintrag, Übersprungenes zählt mit` : isComplete(r) ? `Alle ${r.intervalsTotal} Intervalle trainiert` : `${r.intervalsDone} von ${r.intervalsTotal} Intervallen trainiert`}</div>`;
     tiles = tile('Intervalle', `${r.intervalsDone}/${r.intervalsTotal}`, r.intervalsSkipped ? `${r.intervalsSkipped} übersprungen` : '') +
             (r.roundsDone == null ? tile('Runden geplant', r.cfg.rounds) : tile('Runden', `${r.roundsDone}/${r.cfg.rounds}`, r.roundsDone < r.cfg.rounds ? 'vollständig' : '')) +
             tile('Belastung', r.cfg.work + ' s') + tile('Pause', r.cfg.rest + ' s', r.cfg.roundRest ? `Rundenpause ${r.cfg.roundRest} s` : '');
@@ -884,10 +884,10 @@ function resultHTML(){
   const btns = view.fromHistory
     ? `<button class="btn primary full" data-act="setup" data-id="${r.wid}" ${canAgain ? '' : 'disabled'}>Nochmal trainieren</button>`
     : `<div class="row2"><button class="btn ghost" data-act="setup" data-id="${r.wid}" ${canAgain ? '' : 'disabled'}>Nochmal</button><button class="btn primary" data-act="home">Fertig</button></div>`;
-  const ttl = isComplete(r) ? 'Geschafft!' : r.capped ? 'Zeitlimit erreicht' : 'Training beendet', cmp = compareText(r);
+  const ttl = isComplete(r) && !(r.mode === 'interval' && r.roundsDone == null) ? 'Geschafft!' : r.capped ? 'Zeitlimit erreicht' : 'Training beendet', cmp = compareText(r);
   return `<div class="wrap">
     <header class="top">${view.fromHistory ? `<button class="ib" data-act="history" aria-label="Zurück zum Verlauf">${I.back}</button>` : ''}<h2>${esc(r.workout)}</h2><span class="badge">${MODES[r.mode]}</span>${view.fromHistory ? '<span class="sp"></span>' + menuBtn('entry', r.id, 'Optionen') : ''}</header>
-    <div class="hero ${view.fresh ? 'fresh' : ''}">${isComplete(r) ? `<div class="ok">${I.check}</div>` : ''}<div class="ttl">${ttl}</div>${hero}
+    <div class="hero ${view.fresh ? 'fresh' : ''}">${ttl === 'Geschafft!' ? `<div class="ok">${I.check}</div>` : ''}<div class="ttl">${ttl}</div>${hero}
       ${cmp ? `<div class="cmp">${cmp}</div>` : ''}<div class="date">${dateStr(r.date)}</div></div>
     ${hasPartial(r) ? repsCard(r) : ''}
     ${nextHTML(r)}

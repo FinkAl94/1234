@@ -14,6 +14,9 @@ Offline-fähige Einzeldatei-App (`index.html`) für eigene Workouts – optimier
 - Töne (3-2-1), optionale Sprachansage, Vibration, Bildschirm bleibt an
 - Verlauf aller Trainings, Export/Import als JSON-Datei
 - Darstellung: Automatisch / Hell / Dunkel (Einstellungen)
+- Farben: Lila `#4F2683`, Gold `#FFC62F`, Weiß; Gold steht für „antippen“, in der Pause wird der Bildschirm gold
+- Fortschritt und Ergebnis zählen nur wirklich trainierte Intervalle, übersprungene stehen getrennt
+- Am Rechner: Leertaste = Pause/Weiter bzw. „Runde fertig“
 
 ## Nutzung (offline am Handy)
 1. Einmalig auf GitHub: *Settings → Pages → Build and deployment → Source: Deploy from a branch*, Branch `main`, Ordner `/ (root)`, *Save*.
