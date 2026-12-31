@@ -154,6 +154,12 @@ h1,h2,h3,p{margin:0}
 .tog input:checked{background:var(--accent);border-color:var(--on-accent)}
 .tog input:checked::after{background:var(--on-accent);transform:translateX(22px) scale(1.35)}
 
+.bk p{margin:8px 0 16px;line-height:1.45;color:var(--text2);overflow-wrap:anywhere}
+.bk .btn+.btn{margin-top:8px}.bk .row2 .btn+.btn{margin-top:0}
+.err{color:var(--danger)}
+.bkwarn{display:block;width:100%;text-align:left}
+.bkwarn b{display:block;color:var(--danger);margin-bottom:4px}
+
 /* Run */
 .run{position:fixed;inset:0;display:flex;flex-direction:column;padding:calc(8px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));background:var(--phase,var(--bg));color:var(--text);transition:background-color .35s;overflow:hidden;user-select:none;-webkit-user-select:none}
 .runtop{display:flex;align-items:center;gap:8px;min-height:48px}
@@ -317,6 +323,7 @@ const I = {
 };
 
 /* ================= Daten ================= */
+const NATIVE = window.AndroidApp || null;   // gesetzt, wenn die Seite in der Android-App läuft
 const LS_KEY = 'workoutTimer.v1';
 const MODES = { interval:'Tabata / EMOM', amrap:'AMRAP', fortime:'For Time' };
 const DEF = { mode:'interval', interval:{ work:50, rest:10, rounds:3, roundRest:0 }, amrap:{ minutes:12 }, fortime:{ rounds:5, cap:0 } };
@@ -337,16 +344,66 @@ function normalize(d){
     exercises:(w.exercises || []).map(x => typeof x === 'string' ? {name:x, info:''} : {name:String(x.name||''), info:String(x.info||'')}).filter(x => x.name.trim()),
     settings:mergeSettings(w.settings) }));
   d.history = Array.isArray(d.history) ? d.history : [];
-  d.prefs = Object.assign({ sound:true, voice:false, vibrate:true, prep:10, theme:'auto', loud:true }, d.prefs || {});
+  d.prefs = Object.assign({ sound:true, voice:false, vibrate:true, prep:10, theme:'auto', loud:true, backup:false }, d.prefs || {});
   return d;
 }
 function seed(){ return normalize({ workouts:[{ id:uid(), name:'Beispiel: Ganzkörper', exercises:[
   {name:'Burpees',info:''},{name:'Kniebeugen',info:'20 Wdh.'},{name:'Liegestütze',info:'10 Wdh.'},
   {name:'Mountain Climbers',info:'30 Wdh.'},{name:'Plank',info:''}], settings:clone(DEF) }] }); }
 function load(){ try { const d = JSON.parse(localStorage.getItem(LS_KEY)); if (d && Array.isArray(d.workouts)) return normalize(d); } catch(e){} return seed(); }
-function save(){ try { localStorage.setItem(LS_KEY, JSON.stringify(db)); } catch(e){ toast('Speichern im Browser nicht möglich'); } }
-let db = load(); save();
+function save(){ try { localStorage.setItem(LS_KEY, JSON.stringify(db)); } catch(e){ toast('Speichern im Browser nicht möglich'); } backupSoon(); }
+let db = load();
 const getW = id => db.workouts.find(w => w.id === id);
+/* Frisch installiert: nur das unveränderte Beispiel, noch kein Training */
+const isFresh = () => !db.history.length && db.workouts.length === 1 && JSON.stringify([db.workouts[0].name, db.workouts[0].exercises]) === JSON.stringify([seed().workouts[0].name, seed().workouts[0].exercises]);
+
+/* ================= Automatische Sicherung (Android-App) =================
+   Jede Änderung landet in einer selbst gewählten Datei. Android schreibt, liest zur Kontrolle zurück und meldet das Ergebnis an onBackup().
+   Der Schalter liegt in db.prefs.backup: Gehen die App-Daten verloren, ist er aus, und die Datei wird nicht mit leeren Daten überschrieben. */
+const BK_KEY = 'workoutTimer.sicherung';
+const canBackup = () => !!(NATIVE && NATIVE.backupWrite);
+let bk = {}, bkTimer = null, bkSent = '';
+try { bk = JSON.parse(localStorage.getItem(BK_KEY)) || {}; } catch(e){}
+function bkSet(o){ bk = Object.assign({}, bk, o); try { localStorage.setItem(BK_KEY, JSON.stringify(bk)); } catch(e){} if (view.name === 'prefs' || view.name === 'home') render(); }
+function backupSoon(){ if (!db.prefs.backup || !canBackup()) return; clearTimeout(bkTimer); bkTimer = setTimeout(backupNow, 600); }
+function backupNow(force){
+  clearTimeout(bkTimer); bkTimer = null;
+  if (!db.prefs.backup || !canBackup()) return;
+  const s = JSON.stringify(db); if (s === bkSent && force !== true) return;
+  bkSent = s; try { NATIVE.backupWrite(s); } catch(e){ onBackup('fail'); }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && bkTimer) backupNow(); });
+window.onBackup = (kind, a, b) => {
+  if (kind === 'linked') { db.prefs.backup = true; bkSet({ name:a, last:null, error:false }); save(); backupNow(true); }
+  if (kind === 'opened') {   // vorhandene Datei: erst prüfen, dann verknüpfen
+    let inc; try { inc = readBackup(b); } catch(e){ return toast('Das ist keine Sicherung dieser App'); }
+    if (!mergeData(inc)) return;
+    NATIVE.backupAccept(); onBackup('linked', a); toast('Wiederhergestellt'); go('home');
+  }
+  if (kind === 'ok') bkSet({ last:new Date().toISOString(), error:false });
+  if (kind === 'fail') { bkSent = ''; bkSet({ error:true }); }
+  if (kind === 'denied') toast('Dieser Speicherort geht nicht. Bitte einen anderen wählen.');
+};
+function readBackup(text){ const d = JSON.parse(text); if (!d || !Array.isArray(d.workouts)) throw 0; return normalize(d); }
+function mergeData(inc){
+  if (isFresh()) { const theme = inc.prefs; db = inc; db.prefs = Object.assign({}, theme, { backup:false }); applyTheme(); save(); return true; }
+  if (!confirm(`${plural(inc.workouts.length, 'Workout', 'Workouts')} und ${plural(inc.history.length, 'Verlaufseintrag', 'Verlaufseinträge')} importieren? Vorhandene Einträge mit gleicher Kennung werden ersetzt.`)) return false;
+  inc.workouts.forEach(w => { const i = db.workouts.findIndex(x => x.id === w.id); if (i >= 0) db.workouts[i] = w; else db.workouts.push(w); });
+  const ids = new Set(db.history.map(h => h.id));
+  db.history = db.history.concat(inc.history.filter(h => !ids.has(h.id))).sort((a, b) => b.date.localeCompare(a.date));
+  save(); return true;
+}
+function backupHTML(){
+  if (!canBackup()) return '<p class="hint" style="margin:0 0 16px">Die automatische Sicherung in eine Datei gibt es in der Android-App. Hier im Browser sicherst du mit „Exportieren“.</p>';
+  if (!db.prefs.backup) return `<div class="card bk"><b>Automatische Sicherung ist aus</b>
+    <p>Neue Workouts und Trainings landen von selbst in einer Datei deiner Wahl. Wähle einen Ort in der Cloud, zum Beispiel Google Drive. Nur dann ist die Datei auch da, wenn das alte Handy weg ist.</p>
+    <button class="btn primary full" data-act="bkNew">Sicherungsdatei anlegen</button>
+    <button class="btn ghost full" data-act="bkOpen">Vorhandene Datei verwenden</button></div>`;
+  return `<div class="card bk"><b>${bk.error ? 'Sicherung hat nicht geklappt' : 'Automatische Sicherung ist an'}</b>
+    <p>${bk.error ? '<span class="err">Die Datei ist gerade nicht erreichbar.</span> Prüfe die Verbindung oder lege eine neue Datei an.<br>' : ''}Datei: ${esc(bk.name || 'Sicherung')}<br>Zuletzt gesichert: ${bk.last ? dateStr(bk.last) : 'noch nie'}</p>
+    <button class="btn ${bk.error ? 'primary' : 'ghost'} full" data-act="bkNow">${bk.error ? 'Erneut versuchen' : 'Jetzt sichern'}</button>
+    <div class="row2"><button class="btn ghost" data-act="bkNew">Neue Datei</button><button class="btn ghost" data-act="bkOff">Ausschalten</button></div></div>`;
+}
 
 /* ================= Audio, Sprache, Vibration, Wake Lock ================= */
 let actx = null;
@@ -384,7 +441,6 @@ function loud(kind){
   seq.forEach(([f, d, t]) => setTimeout(() => { beep(f, d, 1, 'square'); beep(f * 2, d, .5, 'sawtooth'); }, t));
   return true;
 }
-const NATIVE = window.AndroidApp || null;   // gesetzt, wenn die Seite in der Android-App läuft
 function vib(p){ if (!db.prefs.vibrate) return;
   try { if (NATIVE) NATIVE.vibrate(String(p)); else if (navigator.vibrate) navigator.vibrate(p); } catch(e){} }
 function hush(){ try { if (NATIVE) NATIVE.stopSpeak(); else speechSynthesis.cancel(); } catch(e){} }
@@ -460,8 +516,10 @@ function homeHTML(){
   return `<div class="wrap">
     <header class="top"><h1>Workout-Timer</h1><span class="sp"></span>
       <button class="ib" data-act="history" aria-label="Verlauf" title="Verlauf">${I.hist}</button><button class="ib" data-act="prefs" aria-label="Einstellungen" title="Einstellungen">${I.gear}</button></header>
+    ${db.prefs.backup && bk.error ? '<button class="card bkwarn" data-act="prefs"><b>Sicherung hat nicht geklappt</b><span>Tippe hier, um sie zu prüfen.</span></button>' : ''}
     ${list || '<div class="empty">Noch keine Workouts gespeichert.</div>'}
     <button class="btn add" data-act="new">+ Neues Workout</button>
+    ${canBackup() && !db.prefs.backup && isFresh() ? '<button class="btn plain full" data-act="bkOpen">Aus Sicherungsdatei wiederherstellen</button>' : ''}
   </div>`;
 }
 
@@ -562,11 +620,12 @@ function prefsHTML(){
     <div class="seg">${[['auto','Automatisch'],['light','Hell'],['dark','Dunkel']].map(([k, l]) => `<button class="${p.theme === k ? 'on' : ''}" data-act="theme" data-theme="${k}">${l}</button>`).join('')}</div>
     <p class="hint">„Automatisch“ folgt der Einstellung deines Handys. „Hell“ ist draußen in der Sonne besser lesbar.</p>
     <label class="lbl">Datensicherung</label>
-    <p class="hint" style="margin:0 0 8px">Workouts und Verlauf werden nur in diesem Browser auf diesem Gerät gespeichert. Sichere sie regelmäßig als Datei, um sie auf ein anderes Gerät zu übertragen.</p>
+    ${backupHTML()}
     <div class="row2">
       <button class="btn ghost" data-act="export">Exportieren</button>
       <button class="btn ghost" data-act="import">Importieren</button>
     </div>
+    <p class="hint">Exportieren legt eine einzelne Kopie an, Importieren liest sie wieder ein.</p>
     <label class="lbl">Verlauf</label>
     <button class="btn dangerg full" data-act="clearHist" ${db.history.length ? '' : 'disabled'}>Verlauf löschen</button>
   </div>`;
@@ -1030,7 +1089,11 @@ const A = {
     a.download = 'workout-timer-sicherung-' + new Date().toISOString().slice(0, 10) + '.json';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
-  import: () => $('#importFile').click()
+  import: () => $('#importFile').click(),
+  bkNew: () => NATIVE.backupCreate('workout-timer-sicherung.json'),
+  bkOpen: () => NATIVE.backupOpen(),
+  bkNow: () => { toast('Sicherung läuft'); backupNow(true); },
+  bkOff: () => { if (!confirm('Automatische Sicherung ausschalten? Die Datei bleibt erhalten.')) return; backupNow(); NATIVE.backupOff(); db.prefs.backup = false; save(); render(); }
 };
 
 app.addEventListener('click', e => {
@@ -1063,12 +1126,8 @@ $('#importFile').addEventListener('change', e => {
   const rd = new FileReader();
   rd.onload = () => {
     try {
-      const inc = normalize(JSON.parse(rd.result));
-      if (!confirm(`${plural(inc.workouts.length, 'Workout', 'Workouts')} und ${plural(inc.history.length, 'Verlaufseintrag', 'Verlaufseinträge')} importieren? Vorhandene Einträge mit gleicher Kennung werden ersetzt.`)) return;
-      inc.workouts.forEach(w => { const i = db.workouts.findIndex(x => x.id === w.id); if (i >= 0) db.workouts[i] = w; else db.workouts.push(w); });
-      const ids = new Set(db.history.map(h => h.id));
-      db.history = db.history.concat(inc.history.filter(h => !ids.has(h.id))).sort((a, b) => b.date.localeCompare(a.date));
-      save(); toast('Import erfolgreich'); render();
+      if (!mergeData(readBackup(rd.result))) return;
+      toast('Import erfolgreich'); render();
     } catch(err) { toast('Datei konnte nicht gelesen werden'); }
   };
   rd.readAsText(file);
@@ -1093,6 +1152,7 @@ window.appBack = () => {
   return false;
 };
 
+save();
 render();
 
 /* ================= Offline (PWA) ================= */

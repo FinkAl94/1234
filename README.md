@@ -13,6 +13,7 @@ Offline-fähige Einzeldatei-App (`index.html`) für eigene Workouts – optimier
 - Letzte Einstellungen werden pro Workout gemerkt
 - Töne (3-2-1), optionale Sprachansage, Vibration, Bildschirm bleibt an
 - Verlauf aller Trainings, Export/Import als JSON-Datei
+- Android: automatische Sicherung in eine selbst gewählte Datei (*Einstellungen → Datensicherung*). Neues Handy: App öffnen, „Aus Sicherungsdatei wiederherstellen“ wählen, danach sichert sie dort weiter
 - Darstellung: Automatisch / Hell / Dunkel (Einstellungen)
 - Farben: Lila `#4F2683`, Gold `#FFC62F`, Weiß; Gold steht für „antippen“, in der Pause wird der Bildschirm gold
 - Fortschritt und Ergebnis zählen nur wirklich trainierte Intervalle, übersprungene stehen getrennt
