@@ -20,7 +20,7 @@
   --text:#ffffff; --text2:#dcd3ea; --soft:#ebe4f5; --muted:#b9abd0;
   --accent:#ffc62f; --on-accent:#24103f; --link:#ffc62f;
   --work:#ffc62f; --on-work:#24103f; --work-flash:#ffe08a; --glow:rgba(0,0,0,.35);
-  --danger:#ff9d94; --danger-line:#6d3a55; --best:#ffc62f; --worst:#b9abd0;
+  --danger:#ff9d94; --danger-line:#6d3a55;
   --strong:#fff; --stripe1:#7a62a0; --stripe2:#54387c;
   --toast:#fff; --toast-fg:#24103f;
   color-scheme:dark;
@@ -32,7 +32,7 @@
   --text:#1f0d36; --text2:#41305a; --soft:#33214c; --muted:#665680;
   --accent:#ffc62f; --on-accent:#24103f; --link:#4f2683;
   --work:#ffc62f; --on-work:#24103f; --work-flash:#ffe08a; --glow:rgba(79,38,131,.25);
-  --danger:#b3261e; --danger-line:#ecc3c0; --best:#4f2683; --worst:#665680;
+  --danger:#b3261e; --danger-line:#ecc3c0;
   --strong:#000; --stripe1:#b9a6d3; --stripe2:#ddd2ec;
   --toast:#24103f; --toast-fg:#fff;
   color-scheme:light;
@@ -125,10 +125,10 @@ h1,h2,h3,p{margin:0}
 /* Setup */
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:5px}
 .seg button{padding:12px 4px;border-radius:10px;font-weight:700;font-size:15px;color:var(--muted)}
-.seg button.on{background:var(--accent);color:var(--on-accent)}
+.seg button.on{background:var(--bar);color:var(--on-bar)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .chip{padding:8px 12px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);font-size:14px;font-weight:600}
-.chip.on{border-color:var(--link);color:var(--link)}
+.chip.on{background:var(--bar);border-color:var(--bar);color:var(--on-bar)}
 .stepper{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .stepper:last-child{border-bottom:0}
 .stepper .sl{font-weight:600}
@@ -237,13 +237,10 @@ h1,h2,h3,p{margin:0}
 .split .n{font-weight:600;color:var(--text2);font-size:15px}
 .split .bar{height:10px;background:var(--surface2);border-radius:99px;overflow:hidden}
 .split .bar i{display:block;height:100%;background:var(--muted);border-radius:99px}
-.split.best .bar i{background:var(--best)}
-.split.worst .bar i{background:var(--worst)}
 .split.partial .bar i{background:repeating-linear-gradient(45deg,var(--stripe1) 0 6px,var(--stripe2) 6px 12px)}
 .split .v{text-align:right;font-weight:700}
 .split .v small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .reps .repsq{font-size:15px;line-height:1.4}
 .repsctl{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px}
 .repsctl button{min-width:48px;height:48px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);font-weight:700;font-size:16px;padding:0 8px}
@@ -864,12 +861,12 @@ function resultHTML(){
             tile('Langsamste', st ? fmtMs(st.max) : '–', st ? 'Runde ' + (r.splits.indexOf(st.max) + 1) : '');
     if (r.splits.length || (hasPartial(r) && r.partial >= 1000)) {
       const mx = st ? st.max : r.partial, multi = r.splits.length > 1;
-      list = r.splits.map((s, i) => `<li class="split ${multi && s === st.min ? 'best' : ''} ${multi && s === st.max ? 'worst' : ''}">
+      list = r.splits.map((s, i) => `<li class="split ">
           <span class="n">Runde ${i + 1}</span><div class="bar"><i style="width:${(100 * s / mx).toFixed(1)}%"></i></div>
-          <span class="v">${fmtMs(s)}${multi ? `<small>${fmtDelta(s - st.avg)}</small>` : ''}</span></li>`).join('');
+          <span class="v">${fmtMs(s)}${multi ? `<small>${s === st.min ? 'schnellste · ' : s === st.max ? 'langsamste · ' : ''}${fmtDelta(s - st.avg)}</small>` : ''}</span></li>`).join('');
       if (hasPartial(r) && r.partial >= 1000) list += `<li class="split partial"><span class="n">angefangen</span><div class="bar"><i style="width:${Math.min(100, 100 * r.partial / mx).toFixed(1)}%"></i></div><span class="v">${fmtMs(r.partial)}${r.extraReps ? `<small>${r.extraReps} Wdh.</small>` : ''}</span></li>`;
       list = `<label class="lbl">Rundenzeiten</label><div class="card" style="padding:6px 16px"><ul class="splits">${list}</ul></div>
-        ${multi ? `<div class="legend"><span><i style="background:var(--best)"></i>schnellste</span><span><i style="background:var(--worst)"></i>langsamste</span><span>± = Abweichung vom Durchschnitt</span></div>` : ''}`;
+        ${multi ? `<div class="legend">+/− = Abweichung vom Durchschnitt</div>` : ''}`;
     }
   }
   const canAgain = !!getW(r.wid);
